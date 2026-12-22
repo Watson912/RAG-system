@@ -14,6 +14,7 @@ wheels/
 
 # Claude Code worktrees
 .claude/worktrees/
+.claude
 
 # Local notes and Claude instructions
 CLAUDE.md
