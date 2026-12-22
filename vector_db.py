@@ -18,7 +18,8 @@ class QdrantStorage:
             PointStruct(id=i, vector=v, payload=p)
             for i, v, p in zip(ids, vectors, payloads, strict=True)
         ]
-        self.client.upsert(self.collection, points=points)
+        # sends in batches: one big request would exceed Qdrant's 32 MB limit
+        self.client.upload_points(self.collection, points=points, wait=True)
 
     # searching for vectors
     def search(self, query_vector, top_k: int = 5):
@@ -32,7 +33,7 @@ class QdrantStorage:
         contexts = []
         sources = set()
 
-        for r in results:
+        for r in results.points:
             payload = getattr(r, "payload", None) or {}
             text = payload.get("text", "")
             source = payload.get("source", "")
