@@ -12,6 +12,9 @@ wheels/
 # Secrets
 .env
 
+# Claude Code worktrees
+.claude/worktrees/
+
 # Local notes and Claude instructions
 CLAUDE.md
 notes/
