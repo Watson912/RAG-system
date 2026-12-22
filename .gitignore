@@ -12,6 +12,9 @@ wheels/
 # Secrets
 .env
 
+# Local Qdrant data
+qdrant_storage/
+
 # Claude Code worktrees
 .claude/worktrees/
 .claude
