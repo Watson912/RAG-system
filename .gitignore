@@ -9,6 +9,9 @@ wheels/
 # Virtual environments
 .venv
 
+# Secrets
+.env
+
 # Local notes and Claude instructions
 CLAUDE.md
 notes/
