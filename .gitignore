@@ -12,6 +12,9 @@ wheels/
 # Secrets
 .env
 
+# Editor settings
+.vscode/settings.json
+
 # Local Qdrant data
 qdrant_storage/
 
