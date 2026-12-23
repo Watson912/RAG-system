@@ -7,6 +7,7 @@ from dotenv import load_dotenv
 import uuid
 import os
 import datetime
+import typing
 from data_loader import load_and_chunk_pdf, embed_texts
 from vector_db import QdrantStorage
 from custom_types import *
@@ -47,8 +48,52 @@ def rag_ingest_pdf(ctx: inngest.ContextSync):
     # convert to json or python objects
     return inngested.model_dump()
 
+@inngest_client.create_function(
+    fn_id="RAG: Query PDF",
+    trigger=inngest.TriggerEvent(event="rag/query_pdf_ai")
+)
+
+async def rag_query_pdf(ctx: inngest.Context):
+    async def _search(question: str, top_k: int) -> RAGSearchResult:
+        query_vec = embed_texts([question])[0]
+        store = QdrantStorage()
+        found = store.search(query_vec, top_k)
+        return RAGSearchResult(contexts=found["contexts"], sources=found["source"])
+
+    question = str(ctx.event.data["question"])
+    top_k = int(str(ctx.event.data.get("top_k", 5)))
+
+    found = await ctx.step.run("embedding-searching", _search, question, top_k, output_type=RAGSearchResult)
+    context_block = "\n\n".join(f"- {c}" for c in found.contexts)
+    user_content = (
+        "Use the following context to answer the questoin. \n\n"
+        f"Context:\n{context_block}\n\n"
+        f"Question:\n{question}\n"
+        "Andwer concisely using the context above."
+    )
+
+    adapter = ai.openai.Adapter(
+        auth_key=os.environ["OPENAI_API_KEY"],
+        model="gpt-4o-mini"
+    )
+
+    res = await ctx.step.ai.infer(
+        "llm-answers",
+        adapter=adapter,
+        body={
+            "max_tokens": 1024,
+            "temperature": 0.2,
+            "messages":[
+                {"role": "system", "content": "You answer questions using only the provided context."},
+                {"role": "user", "content": user_content}
+            ]
+        }
+    )
+
+    answer = typing.cast(typing.Any, res)["choices"][0]["message"]["content"]
+    return {"answer": answer, "sources": found.sources, "num_contexts": len(found.contexts)}
 
 app = FastAPI()
 
 # Server inngest endpoint
-inngest.fast_api.serve(app, inngest_client, [rag_ingest_pdf])
+inngest.fast_api.serve(app, inngest_client, [rag_ingest_pdf, rag_query_pdf])

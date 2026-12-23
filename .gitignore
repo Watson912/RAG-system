@@ -18,6 +18,9 @@ wheels/
 # Local Qdrant data
 qdrant_storage/
 
+# PDFs uploaded through the app
+uploads/
+
 # Claude Code worktrees
 .claude/worktrees/
 .claude
@@ -26,3 +29,4 @@ qdrant_storage/
 CLAUDE.md
 notes/
 notes.txt
+problem.txt
