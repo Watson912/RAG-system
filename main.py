@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from fastapi import FastAPI
 import inngest
@@ -25,26 +26,26 @@ inngest_client = inngest.Inngest(
 @inngest_client.create_function(
     fn_id="RAG: Inngest PDF", trigger=inngest.TriggerEvent(event="rag/ingest_pdf")
 )
-def rag_ingest_pdf(ctx: inngest.ContextSync):
+async def rag_ingest_pdf(ctx: inngest.Context):
     # getting pdf path and load
-    def _load(ctx: inngest.ContextSync) -> RAGChunkAndSrc:
+    async def _load(ctx: inngest.Context) -> RAGChunkAndSrc:
         pdf_path = str(ctx.event.data["pdf_path"])
         source_id = str(ctx.event.data.get("source_id", pdf_path))
-        chunks = load_and_chunk_pdf(pdf_path)
+        chunks = await asyncio.to_thread(load_and_chunk_pdf, pdf_path)
         return RAGChunkAndSrc(chunks=chunks, source_id=source_id)
 
-    def _upsert(chunks_and_src: RAGChunkAndSrc) -> RAGUpsertResult:
+    async def _upsert(chunks_and_src: RAGChunkAndSrc) -> RAGUpsertResult:
         chunks = chunks_and_src.chunks
         source_id = chunks_and_src.source_id
-        vecs = embed_texts(chunks)
+        vecs = await asyncio.to_thread(embed_texts, chunks)
         ids = [str(uuid.uuid5(uuid.NAMESPACE_URL, f"{source_id}:{i}")) for i in range(len(chunks))]
         payloads = [{"source": source_id, "text":chunks[i]} for i in range(len(chunks))]
-        QdrantStorage().upsert(ids, vecs, payloads)
+        await asyncio.to_thread(lambda: QdrantStorage().upsert(ids, vecs, payloads))
         return RAGUpsertResult(ingested=len(chunks))
-    
+
     # Steps
-    chunks_and_src = ctx.step.run("loading-chunking", lambda:_load(ctx), output_type=RAGChunkAndSrc)
-    inngested = ctx.step.run("embedding-upserting", lambda:_upsert(chunks_and_src), output_type=RAGUpsertResult)
+    chunks_and_src = await ctx.step.run("loading-chunking", _load, ctx, output_type=RAGChunkAndSrc)
+    inngested = await ctx.step.run("embedding-upserting", _upsert, chunks_and_src, output_type=RAGUpsertResult)
     # convert to json or python objects
     return inngested.model_dump()
 
@@ -66,10 +67,10 @@ async def rag_query_pdf(ctx: inngest.Context):
     found = await ctx.step.run("embedding-searching", _search, question, top_k, output_type=RAGSearchResult)
     context_block = "\n\n".join(f"- {c}" for c in found.contexts)
     user_content = (
-        "Use the following context to answer the questoin. \n\n"
+        "Use the following context to answer the question.\n\n"
         f"Context:\n{context_block}\n\n"
         f"Question:\n{question}\n"
-        "Andwer concisely using the context above."
+        "Answer concisely using the context above."
     )
 
     adapter = ai.openai.Adapter(
